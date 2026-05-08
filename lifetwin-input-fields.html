@@ -1,0 +1,238 @@
+<!doctype html><html><head><meta charset="utf-8"><title>LifeTwin Input Fields</title><style>
+@page{size:A4;margin:18mm 16mm} body{font-family:"Noto Sans Thai","Leelawadee UI","Tahoma","Arial",sans-serif;color:#17202a;line-height:1.55;font-size:11px} h1{font-size:26px;margin:0 0 14px;color:#0f5132} h2{font-size:18px;margin:22px 0 8px;color:#14532d;border-bottom:1px solid #d9eadf;padding-bottom:4px} h3{font-size:14px;margin:16px 0 6px;color:#1f2937} h4{font-size:12px;margin:14px 0 4px;color:#334155} p{margin:7px 0} table{width:100%;border-collapse:collapse;margin:8px 0 14px;page-break-inside:auto} tr{page-break-inside:avoid;page-break-after:auto} th,td{border:1px solid #cfd8dc;padding:5px 6px;vertical-align:top} th{background:#e8f5ee;color:#123524;text-align:left} code{font-family:"Cascadia Mono","Consolas",monospace;background:#f3f4f6;padding:1px 3px;border-radius:3px} pre{background:#f6f8fa;border:1px solid #d0d7de;padding:10px;white-space:pre-wrap;word-break:break-word;page-break-inside:avoid} blockquote{border-left:4px solid #9ccfb3;margin:8px 0;padding:4px 10px;background:#f6fbf8} ul{margin-top:5px} li{margin:2px 0}
+</style></head><body><h1>LifeTwin Input Fields</h1>
+<p>เอกสารนี้อธิบาย input fields หลักที่ LifeTwin ใช้สำหรับสร้าง personal baseline, ตรวจจับ lifestyle drift, หา possible trigger, แนะนำ micro-action และเรียนรู้ว่า action ไหนช่วย user คนนั้นจริง</p>
+<p>LifeTwin ไม่ใช้ข้อมูลเหล่านี้เพื่อวินิจฉัยโรค แต่ใช้เพื่อ wellness insight และ prevention-oriented lifestyle feedback เท่านั้น</p>
+<h2>1. Profile / Onboarding Fields</h2>
+<p>ข้อมูลพื้นฐานของ user เพื่อให้ระบบเข้าใจ context ก่อนสร้าง baseline</p>
+<table><thead><tr><th>Field</th><th>Type</th><th>คืออะไร</th><th>ใช้ทำอะไร</th></tr></thead><tbody>
+<tr><td><code>birth_date</code></td><td>date</td><td>วันเกิดของ user เช่น <code>1998-07-12</code></td><td>ใช้คำนวณอายุ แทนการเก็บ <code>age</code> ตรง ๆ เพราะอายุเปลี่ยนตามเวลา</td></tr>
+<tr><td><code>gender</code></td><td>string</td><td>เพศของ user เช่น male, female, non_binary, prefer_not_to_say</td><td>ใช้เป็น context พื้นฐาน ไม่ควรใช้ตัดสินสุขภาพแบบเหมารวม</td></tr>
+<tr><td><code>height</code></td><td>number</td><td>ส่วนสูงของ user เช่น 170 cm</td><td>ใช้ร่วมกับน้ำหนักเพื่อดู body context เช่น BMI หรือ weight trend</td></tr>
+<tr><td><code>weight</code></td><td>number</td><td>น้ำหนักของ user เช่น 68 kg</td><td>ใช้ดู metabolic trend และ weight drift เมื่อเทียบกับ baseline</td></tr>
+<tr><td><code>target_group</code></td><td>string</td><td>กลุ่มผู้ใช้ เช่น office worker, student, shift worker</td><td>ใช้ปรับ insight และ micro-action ให้เข้ากับ lifestyle ของ user</td></tr>
+<tr><td><code>main_concern</code></td><td>string</td><td>เรื่องหลักที่ user อยากโฟกัส เช่น sleep, stress, low_activity, weight, blood_pressure</td><td>ใช้จัด priority ของ insight และ recommendation</td></tr>
+<tr><td><code>has_wearable</code></td><td>boolean</td><td>user มี wearable device หรือไม่</td><td>ถ้ามี wearable ระบบใช้ข้อมูลจริง ถ้าไม่มีอาจใช้ manual input หรือ mock data</td></tr>
+</tbody></table>
+<p>ตัวอย่าง <code>main_concern</code> ที่แนะนำ:</p>
+<pre><code>main_concern:
+  | "sleep"
+  | "stress"
+  | "low_activity"
+  | "weight"
+  | "blood_pressure"
+  | "energy_fatigue"
+  | "caffeine"
+  | "sugar_intake"
+  | "salt_intake"
+  | "general_wellness"</code></pre>
+<h2>2. Wearable / Body Signal Fields</h2>
+<p>ข้อมูลจาก wearable device หรือ mock wearable data ใช้ดูว่าร่างกายของ user เริ่มเบี่ยงจาก baseline ส่วนตัวหรือไม่</p>
+<table><thead><tr><th>Field</th><th>Type</th><th>คืออะไร</th><th>ใช้ทำอะไร</th></tr></thead><tbody>
+<tr><td><code>sleep_duration</code></td><td>number</td><td>ระยะเวลานอนทั้งหมด เช่น 6.4 ชั่วโมง</td><td>ใช้ดู sleep debt, fatigue, recovery และ sleep drift</td></tr>
+<tr><td><code>sleep_start_time</code></td><td>time</td><td>เวลาที่เริ่มนอน เช่น <code>00:55</code></td><td>ใช้ดูว่านอนดึกขึ้นไหม หรือ circadian rhythm เริ่ม drift หรือไม่</td></tr>
+<tr><td><code>resting_hr</code></td><td>number</td><td>Resting Heart Rate หรืออัตราการเต้นหัวใจตอนพัก หน่วย bpm</td><td>ใช้ดู body stress, fatigue, recovery, caffeine/alcohol response</td></tr>
+<tr><td><code>hrv</code></td><td>number</td><td>Heart Rate Variability หน่วย ms</td><td>ใช้ดู recovery, stress load และ autonomic nervous system trend</td></tr>
+<tr><td><code>steps</code></td><td>number</td><td>จำนวนก้าวต่อวัน</td><td>ใช้ดู physical inactivity, routine drop และ activity drift</td></tr>
+<tr><td><code>active_minutes</code></td><td>number</td><td>จำนวนนาทีที่มีกิจกรรมทางกายระดับ active</td><td>ใช้ดู underactivity, activity balance หรือ recovery load</td></tr>
+</tbody></table>
+<p>หมายเหตุ:</p>
+<ul>
+<li><code>resting_hr</code> สูงกว่าปกติของตัวเอง อาจแปลว่าร่างกายมี load สูงขึ้น แต่ไม่ใช่ diagnosis</li>
+<li><code>hrv</code> ควรเทียบกับ baseline ของ user คนเดิม ไม่ควรเทียบข้ามคน</li>
+<li>LifeTwin ควรดู trend 3-day หรือ 7-day average มากกว่าดูค่าแค่วันเดียว</li>
+</ul>
+<p>ตัวอย่าง drift:</p>
+<pre><code>baseline_sleep_duration = 7.1
+current_3day_sleep_duration = 5.8
+sleep_drift = -18%
+
+baseline_hrv = 52
+current_3day_hrv = 42
+hrv_drift = -19%
+
+baseline_resting_hr = 62
+current_3day_resting_hr = 68
+rhr_drift = +6 bpm</code></pre>
+<h2>3. Daily Check-in / Lifestyle Context Fields</h2>
+<p>ข้อมูลที่ user กรอกเองวันละครั้ง เพื่อช่วยอธิบายว่า wearable drift อาจเกิดจาก lifestyle trigger อะไร</p>
+<p>ข้อมูลกลุ่มนี้ไม่จำเป็นต้องวัดทุกนาที แนะนำให้เก็บวันละครั้ง เช่น ตอนเย็น ก่อนนอน หรือหลังเลิกงาน</p>
+<table><thead><tr><th>Field</th><th>Type</th><th>คืออะไร</th><th>ใช้ทำอะไร</th></tr></thead><tbody>
+<tr><td><code>stress_level</code></td><td>number 1-5</td><td>ระดับความเครียดของวันนี้</td><td>ใช้ดู stress drift และเชื่อมกับ sleep, HRV, RHR</td></tr>
+<tr><td><code>mood_level</code></td><td>number 1-5</td><td>mood โดยรวมของวันนี้</td><td>ใช้ดู mood drift, fatigue และ wellbeing trend</td></tr>
+<tr><td><code>workload_level</code></td><td>number 1-5</td><td>ภาระงานหรือภาระเรียนของวันนี้</td><td>ใช้อธิบาย stress, sleep drift และ activity drop</td></tr>
+<tr><td><code>caffeine_cups</code></td><td>number</td><td>จำนวนแก้วคาเฟอีนที่ดื่มวันนี้</td><td>ใช้ดู caffeine load และผลต่อ sleep/recovery</td></tr>
+<tr><td><code>caffeine_after_2pm</code></td><td>boolean</td><td>วันนี้ดื่มคาเฟอีนหลังบ่ายสองหรือไม่</td><td>ใช้เชื่อมกับ sleep timing, HRV drop และ RHR increase</td></tr>
+<tr><td><code>salt_level</code></td><td>string</td><td>ระดับอาหารเค็มของวันนี้ เช่น low, normal, high</td><td>ใช้ดู sodium behavior และเชื่อมกับ BP/weight drift</td></tr>
+<tr><td><code>sugary_drink_count</code></td><td>number</td><td>จำนวนเครื่องดื่มหวานวันนี้</td><td>ใช้ดู sugar habit, metabolic risk และ weight trend</td></tr>
+<tr><td><code>screen_before_bed_minutes</code></td><td>number</td><td>ใช้จอก่อนนอนกี่นาที</td><td>ใช้ดูผลต่อ sleep timing และ sleep quality</td></tr>
+<tr><td><code>walk_after_meal</code></td><td>boolean</td><td>วันนี้เดินหลังอาหารหรือไม่</td><td>ใช้ดู activity habit และเป็น micro-action ที่ทำได้ง่าย</td></tr>
+<tr><td><code>late_heavy_meal</code></td><td>boolean</td><td>วันนี้กินมื้อหนักใกล้เวลานอนหรือไม่</td><td>ใช้ดูผลต่อ sleep quality, RHR และ recovery</td></tr>
+<tr><td><code>note</code></td><td>string</td><td>note สั้น ๆ จาก user</td><td>ใช้เก็บ context เพิ่มเติม เช่น deadline, sick, travel, family stress</td></tr>
+</tbody></table>
+<p>ตัวอย่าง check-in:</p>
+<pre><code>{
+  "stress_level": 4,
+  "mood_level": 2,
+  "workload_level": 5,
+  "caffeine_cups": 2,
+  "caffeine_after_2pm": true,
+  "salt_level": "high",
+  "sugary_drink_count": 1,
+  "screen_before_bed_minutes": 90,
+  "walk_after_meal": false,
+  "late_heavy_meal": true,
+  "note": "งานหนัก มี deadline และนอนดึก"
+}</code></pre>
+<h3>Stress / Mood / Workload Scale</h3>
+<p>คะแนน 1-5 เป็น subjective self-report จึงไม่ควรเทียบข้ามคน แต่ควรใช้เทียบกับ baseline ของ user คนนั้น</p>
+<h4><code>stress_level</code></h4>
+<table><thead><tr><th>Score</th><th>Meaning</th></tr></thead><tbody>
+<tr><td>1</td><td>สบายมาก แทบไม่มีความกดดัน</td></tr>
+<tr><td>2</td><td>เครียดเล็กน้อย แต่จัดการได้ง่าย</td></tr>
+<tr><td>3</td><td>เครียดปานกลาง ยังทำงานหรือเรียนได้ปกติ</td></tr>
+<tr><td>4</td><td>เครียดมาก รบกวนสมาธิ</td></tr>
+<tr><td>5</td><td>เครียดหนักมาก รู้สึก overwhelmed</td></tr>
+</tbody></table>
+<h4><code>mood_level</code></h4>
+<table><thead><tr><th>Score</th><th>Meaning</th></tr></thead><tbody>
+<tr><td>1</td><td>แย่มาก หมดแรงหรือใจตก</td></tr>
+<tr><td>2</td><td>ค่อนข้างแย่ เหนื่อยหรือหงุดหงิด</td></tr>
+<tr><td>3</td><td>กลาง ๆ เฉย ๆ</td></tr>
+<tr><td>4</td><td>ค่อนข้างดี มีพลังพอสมควร</td></tr>
+<tr><td>5</td><td>ดีมาก สดชื่น มีแรงจูงใจ</td></tr>
+</tbody></table>
+<h4><code>workload_level</code></h4>
+<table><thead><tr><th>Score</th><th>Meaning</th></tr></thead><tbody>
+<tr><td>1</td><td>งานหรือเรียนเบามาก</td></tr>
+<tr><td>2</td><td>งานไม่หนัก จัดการได้สบาย</td></tr>
+<tr><td>3</td><td>งานปกติ มี deadline บ้าง</td></tr>
+<tr><td>4</td><td>งานหนัก มี deadline หรือ meeting เยอะ</td></tr>
+<tr><td>5</td><td>งานล้นมาก แทบไม่มีเวลาพัก</td></tr>
+</tbody></table>
+<h2>4. Voice Check-in Fields</h2>
+<p>ข้อมูลจาก voice check-in ใช้ลด friction ในการกรอกข้อมูล โดยให้ user พูดเล่าวันนี้ แล้ว AI แปลงเป็น structured fields</p>
+<table><thead><tr><th>Field</th><th>Type</th><th>คืออะไร</th><th>ใช้ทำอะไร</th></tr></thead><tbody>
+<tr><td><code>voice_transcript</code></td><td>string</td><td>ข้อความที่แปลงมาจากเสียงของ user</td><td>ใช้เป็น raw text ก่อน extract field</td></tr>
+<tr><td><code>extracted_fields</code></td><td>object</td><td>fields ที่ AI ดึงออกมาจาก transcript</td><td>ใช้เติม daily check-in fields โดยให้ user confirm/edit ก่อน save</td></tr>
+</tbody></table>
+<p>ตัวอย่าง user พูด:</p>
+<blockquote>วันนี้งานหนักมาก เครียด 4 กินกาแฟสองแก้ว แก้วนึงตอนบ่ายสาม กินข้าวเค็ม แล้วไม่ได้เดินหลังอาหาร</blockquote>
+<p>ตัวอย่าง <code>voice_transcript</code>:</p>
+<pre><code>วันนี้งานหนักมาก เครียด 4 กินกาแฟสองแก้ว แก้วนึงตอนบ่ายสาม กินข้าวเค็ม แล้วไม่ได้เดินหลังอาหาร</code></pre>
+<p>ตัวอย่าง <code>extracted_fields</code>:</p>
+<pre><code>{
+  "stress_level": 4,
+  "mood_level": null,
+  "workload_level": 5,
+  "caffeine_cups": 2,
+  "caffeine_after_2pm": true,
+  "salt_level": "high",
+  "sugary_drink_count": null,
+  "screen_before_bed_minutes": null,
+  "walk_after_meal": false,
+  "late_heavy_meal": null,
+  "note": "งานหนัก เครียด กินกาแฟตอนบ่าย กินเค็ม ไม่ได้เดินหลังอาหาร"
+}</code></pre>
+<p>หลักการสำคัญ:</p>
+<ul>
+<li>AI ควร extract เฉพาะสิ่งที่ user พูดหรือสื่อชัดเจน</li>
+<li>ถ้า user ไม่ได้พูดถึง field ไหน ให้เป็น <code>null</code></li>
+<li>ต้องมีหน้า confirm/edit ก่อนบันทึก</li>
+<li>Voice ใช้เพื่อเติม field ไม่ใช่เพื่อวินิจฉัยสุขภาพ</li>
+</ul>
+<h2>5. Micro-action / Outcome Fields</h2>
+<p>ข้อมูลกลุ่มนี้ใช้ดูว่า micro-action ที่ LifeTwin แนะนำเหมาะกับ user ไหม ทำได้จริงไหม และส่งผลดีหรือไม่</p>
+<table><thead><tr><th>Field</th><th>Type</th><th>คืออะไร</th><th>ใช้ทำอะไร</th></tr></thead><tbody>
+<tr><td><code>micro_action_response</code></td><td>string</td><td>user ตอบต่อ action ที่ระบบแนะนำว่าอย่างไร</td><td>ใช้ดูว่า action นั้นทำได้จริงหรือเหมาะกับชีวิต user ไหม</td></tr>
+<tr><td><code>action_completed</code></td><td>boolean</td><td>user ทำ action นั้นสำเร็จหรือไม่</td><td>ใช้เชื่อม action กับ outcome วันถัดไป</td></tr>
+<tr><td><code>action_feedback</code></td><td>string</td><td>feedback ของ user ต่อ action หลังลองทำ</td><td>ใช้เรียนรู้ว่า action ช่วยจริง ยากเกินไป หรือไม่เกี่ยวข้อง</td></tr>
+<tr><td><code>user_felt_better</code></td><td>string</td><td>user รู้สึกดีขึ้นหลัง action หรือไม่</td><td>ใช้เทียบ subjective outcome กับ wearable outcome</td></tr>
+</tbody></table>
+<p>ตัวอย่าง <code>micro_action_response</code>:</p>
+<pre><code>micro_action_response:
+  | "i_can_do_this"
+  | "too_hard"
+  | "not_relevant"
+  | "skip"</code></pre>
+<p>ตัวอย่าง <code>action_feedback</code>:</p>
+<pre><code>action_feedback:
+  | "helpful"
+  | "not_helpful"
+  | "too_hard"
+  | "not_relevant"</code></pre>
+<p>ตัวอย่าง <code>user_felt_better</code>:</p>
+<pre><code>user_felt_better:
+  | "yes"
+  | "no"
+  | "unsure"</code></pre>
+<p>ตัวอย่าง outcome:</p>
+<pre><code>{
+  "micro_action_response": "i_can_do_this",
+  "action_completed": true,
+  "action_feedback": "helpful",
+  "user_felt_better": "yes"
+}</code></pre>
+<p>การใช้งานใน LifeTwin:</p>
+<pre><code>Yesterday's action:
+No caffeine after 2pm
+
+Next-day result:
+Sleep start time: 01:40 -&gt; 00:55
+Sleep duration: 5.8h -&gt; 6.4h
+HRV: 42 -&gt; 47 ms
+RHR: 68 -&gt; 65 bpm
+Mood: 2/5 -&gt; 3/5
+
+LifeTwin learned:
+This action may help this user's sleep recovery.</code></pre>
+<h2>6. Complete MVP Field List</h2>
+<pre><code>{
+  birth_date,
+  gender,
+  height,
+  weight,
+  target_group,
+  main_concern,
+  has_wearable,
+
+  sleep_duration,
+  sleep_start_time,
+  resting_hr,
+  hrv,
+  steps,
+  active_minutes,
+
+  stress_level,
+  mood_level,
+  workload_level,
+  caffeine_cups,
+  caffeine_after_2pm,
+  salt_level,
+  sugary_drink_count,
+  screen_before_bed_minutes,
+  walk_after_meal,
+  late_heavy_meal,
+  note,
+
+  voice_transcript,
+  extracted_fields,
+
+  micro_action_response,
+  action_completed,
+  action_feedback,
+  user_felt_better
+}</code></pre>
+<h2>7. How These Inputs Support the LifeTwin Loop</h2>
+<table><thead><tr><th>Loop Step</th><th>Fields Used</th><th>Purpose</th></tr></thead><tbody>
+<tr><td>Build profile</td><td><code>birth_date</code>, <code>gender</code>, <code>height</code>, <code>weight</code>, <code>target_group</code>, <code>main_concern</code></td><td>เข้าใจ context พื้นฐานของ user</td></tr>
+<tr><td>Build baseline</td><td><code>sleep_duration</code>, <code>sleep_start_time</code>, <code>resting_hr</code>, <code>hrv</code>, <code>steps</code>, <code>active_minutes</code></td><td>สร้างค่าปกติส่วนตัว</td></tr>
+<tr><td>Detect drift</td><td>wearable fields + rolling average</td><td>ดูว่าร่างกายเริ่มเบี่ยงจาก baseline หรือไม่</td></tr>
+<tr><td>Add context</td><td>daily check-in fields</td><td>เข้าใจ trigger ที่อาจทำให้เกิด drift</td></tr>
+<tr><td>Voice input</td><td><code>voice_transcript</code>, <code>extracted_fields</code></td><td>ลดภาระการกรอกฟอร์ม</td></tr>
+<tr><td>Recommend action</td><td>drift + trigger + <code>main_concern</code></td><td>เลือก micro-action ที่เหมาะกับ user</td></tr>
+<tr><td>Track outcome</td><td><code>action_completed</code>, <code>action_feedback</code>, <code>user_felt_better</code></td><td>ดูว่า action ได้ผลจริงไหม</td></tr>
+<tr><td>Learn</td><td>action history + next-day wearable trend</td><td>เรียนรู้ว่า action ไหนช่วย user คนนั้น</td></tr>
+</tbody></table>
+<h2>8. One-line Summary</h2>
+<p>LifeTwin ใช้ข้อมูล profile, wearable signals, daily context, voice check-in และ outcome feedback เพื่อสร้าง personal baseline, ตรวจจับ lifestyle drift, หา trigger, แนะนำ micro-action และเรียนรู้ว่าอะไรช่วย user คนนั้นจริง โดยไม่ทำหน้าที่เป็น medical diagnosis</p></body></html>

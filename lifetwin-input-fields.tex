@@ -1,0 +1,326 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=18mm]{geometry}
+\usepackage{fontspec}
+\usepackage{xunicode}
+\usepackage{hyperref}
+\setmainfont{Leelawadee UI}
+\setsansfont{Leelawadee UI}
+\setmonofont{Consolas}
+\hypersetup{colorlinks=true,linkcolor=blue,urlcolor=blue}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\begin{document}
+\section*{LifeTwin Input Fields}
+\par
+เอกสารนี้อธิบาย input fields หลักที่ LifeTwin ใช้สำหรับสร้าง personal baseline, ตรวจจับ lifestyle drift, หา possible trigger, แนะนำ micro-action และเรียนรู้ว่า action ไหนช่วย user คนนั้นจริง\par
+\par
+LifeTwin ไม่ใช้ข้อมูลเหล่านี้เพื่อวินิจฉัยโรค แต่ใช้เพื่อ wellness insight และ prevention-oriented lifestyle feedback เท่านั้น\par
+\par
+\subsection*{1. Profile / Onboarding Fields}
+\par
+ข้อมูลพื้นฐานของ user เพื่อให้ระบบเข้าใจ context ก่อนสร้าง baseline\par
+\par
+| Field | Type | คืออะไร | ใช้ทำอะไร |
+|---|---|---|---|
+| `birth\_date` | date | วันเกิดของ user เช่น `1998-07-12` | ใช้คำนวณอายุ แทนการเก็บ `age` ตรง ๆ เพราะอายุเปลี่ยนตามเวลา |
+| `gender` | string | เพศของ user เช่น male, female, non\_binary, prefer\_not\_to\_say | ใช้เป็น context พื้นฐาน ไม่ควรใช้ตัดสินสุขภาพแบบเหมารวม |
+| `height` | number | ส่วนสูงของ user เช่น 170 cm | ใช้ร่วมกับน้ำหนักเพื่อดู body context เช่น BMI หรือ weight trend |
+| `weight` | number | น้ำหนักของ user เช่น 68 kg | ใช้ดู metabolic trend และ weight drift เมื่อเทียบกับ baseline |
+| `target\_group` | string | กลุ่มผู้ใช้ เช่น office worker, student, shift worker | ใช้ปรับ insight และ micro-action ให้เข้ากับ lifestyle ของ user |
+| `main\_concern` | string | เรื่องหลักที่ user อยากโฟกัส เช่น sleep, stress, low\_activity, weight, blood\_pressure | ใช้จัด priority ของ insight และ recommendation |
+| `has\_wearable` | boolean | user มี wearable device หรือไม่ | ถ้ามี wearable ระบบใช้ข้อมูลจริง ถ้าไม่มีอาจใช้ manual input หรือ mock data |
+\par
+ตัวอย่าง `main\_concern` ที่แนะนำ:\par
+\par
+
+main\_concern:\par
+  | "sleep"\par
+  | "stress"\par
+  | "low\_activity"\par
+  | "weight"\par
+  | "blood\_pressure"\par
+  | "energy\_fatigue"\par
+  | "caffeine"\par
+  | "sugar\_intake"\par
+  | "salt\_intake"\par
+  | "general\_wellness"\par
+
+\par
+\subsection*{2. Wearable / Body Signal Fields}
+\par
+ข้อมูลจาก wearable device หรือ mock wearable data ใช้ดูว่าร่างกายของ user เริ่มเบี่ยงจาก baseline ส่วนตัวหรือไม่\par
+\par
+| Field | Type | คืออะไร | ใช้ทำอะไร |
+|---|---|---|---|
+| `sleep\_duration` | number | ระยะเวลานอนทั้งหมด เช่น 6.4 ชั่วโมง | ใช้ดู sleep debt, fatigue, recovery และ sleep drift |
+| `sleep\_start\_time` | time | เวลาที่เริ่มนอน เช่น `00:55` | ใช้ดูว่านอนดึกขึ้นไหม หรือ circadian rhythm เริ่ม drift หรือไม่ |
+| `resting\_hr` | number | Resting Heart Rate หรืออัตราการเต้นหัวใจตอนพัก หน่วย bpm | ใช้ดู body stress, fatigue, recovery, caffeine/alcohol response |
+| `hrv` | number | Heart Rate Variability หน่วย ms | ใช้ดู recovery, stress load และ autonomic nervous system trend |
+| `steps` | number | จำนวนก้าวต่อวัน | ใช้ดู physical inactivity, routine drop และ activity drift |
+| `active\_minutes` | number | จำนวนนาทีที่มีกิจกรรมทางกายระดับ active | ใช้ดู underactivity, activity balance หรือ recovery load |
+\par
+หมายเหตุ:\par
+\par
+\noindent $\bullet$ `resting\_hr` สูงกว่าปกติของตัวเอง อาจแปลว่าร่างกายมี load สูงขึ้น แต่ไม่ใช่ diagnosis\par
+\noindent $\bullet$ `hrv` ควรเทียบกับ baseline ของ user คนเดิม ไม่ควรเทียบข้ามคน\par
+\noindent $\bullet$ LifeTwin ควรดู trend 3-day หรือ 7-day average มากกว่าดูค่าแค่วันเดียว\par
+\par
+ตัวอย่าง drift:\par
+\par
+
+baseline\_sleep\_duration = 7.1\par
+current\_3day\_sleep\_duration = 5.8\par
+sleep\_drift = -18\%\par
+\par
+baseline\_hrv = 52\par
+current\_3day\_hrv = 42\par
+hrv\_drift = -19\%\par
+\par
+baseline\_resting\_hr = 62\par
+current\_3day\_resting\_hr = 68\par
+rhr\_drift = +6 bpm\par
+
+\par
+\subsection*{3. Daily Check-in / Lifestyle Context Fields}
+\par
+ข้อมูลที่ user กรอกเองวันละครั้ง เพื่อช่วยอธิบายว่า wearable drift อาจเกิดจาก lifestyle trigger อะไร\par
+\par
+ข้อมูลกลุ่มนี้ไม่จำเป็นต้องวัดทุกนาที แนะนำให้เก็บวันละครั้ง เช่น ตอนเย็น ก่อนนอน หรือหลังเลิกงาน\par
+\par
+| Field | Type | คืออะไร | ใช้ทำอะไร |
+|---|---|---|---|
+| `stress\_level` | number 1-5 | ระดับความเครียดของวันนี้ | ใช้ดู stress drift และเชื่อมกับ sleep, HRV, RHR |
+| `mood\_level` | number 1-5 | mood โดยรวมของวันนี้ | ใช้ดู mood drift, fatigue และ wellbeing trend |
+| `workload\_level` | number 1-5 | ภาระงานหรือภาระเรียนของวันนี้ | ใช้อธิบาย stress, sleep drift และ activity drop |
+| `caffeine\_cups` | number | จำนวนแก้วคาเฟอีนที่ดื่มวันนี้ | ใช้ดู caffeine load และผลต่อ sleep/recovery |
+| `caffeine\_after\_2pm` | boolean | วันนี้ดื่มคาเฟอีนหลังบ่ายสองหรือไม่ | ใช้เชื่อมกับ sleep timing, HRV drop และ RHR increase |
+| `salt\_level` | string | ระดับอาหารเค็มของวันนี้ เช่น low, normal, high | ใช้ดู sodium behavior และเชื่อมกับ BP/weight drift |
+| `sugary\_drink\_count` | number | จำนวนเครื่องดื่มหวานวันนี้ | ใช้ดู sugar habit, metabolic risk และ weight trend |
+| `screen\_before\_bed\_minutes` | number | ใช้จอก่อนนอนกี่นาที | ใช้ดูผลต่อ sleep timing และ sleep quality |
+| `walk\_after\_meal` | boolean | วันนี้เดินหลังอาหารหรือไม่ | ใช้ดู activity habit และเป็น micro-action ที่ทำได้ง่าย |
+| `late\_heavy\_meal` | boolean | วันนี้กินมื้อหนักใกล้เวลานอนหรือไม่ | ใช้ดูผลต่อ sleep quality, RHR และ recovery |
+| `note` | string | note สั้น ๆ จาก user | ใช้เก็บ context เพิ่มเติม เช่น deadline, sick, travel, family stress |
+\par
+ตัวอย่าง check-in:\par
+\par
+
+\{\par
+  "stress\_level": 4,\par
+  "mood\_level": 2,\par
+  "workload\_level": 5,\par
+  "caffeine\_cups": 2,\par
+  "caffeine\_after\_2pm": true,\par
+  "salt\_level": "high",\par
+  "sugary\_drink\_count": 1,\par
+  "screen\_before\_bed\_minutes": 90,\par
+  "walk\_after\_meal": false,\par
+  "late\_heavy\_meal": true,\par
+  "note": "งานหนัก มี deadline และนอนดึก"\par
+\}\par
+
+\par
+\subsubsection*{Stress / Mood / Workload Scale}
+\par
+คะแนน 1-5 เป็น subjective self-report จึงไม่ควรเทียบข้ามคน แต่ควรใช้เทียบกับ baseline ของ user คนนั้น\par
+\par
+\paragraph{`stress\_level`}
+\par
+| Score | Meaning |
+|---|---|
+| 1 | สบายมาก แทบไม่มีความกดดัน |
+| 2 | เครียดเล็กน้อย แต่จัดการได้ง่าย |
+| 3 | เครียดปานกลาง ยังทำงานหรือเรียนได้ปกติ |
+| 4 | เครียดมาก รบกวนสมาธิ |
+| 5 | เครียดหนักมาก รู้สึก overwhelmed |
+\par
+\paragraph{`mood\_level`}
+\par
+| Score | Meaning |
+|---|---|
+| 1 | แย่มาก หมดแรงหรือใจตก |
+| 2 | ค่อนข้างแย่ เหนื่อยหรือหงุดหงิด |
+| 3 | กลาง ๆ เฉย ๆ |
+| 4 | ค่อนข้างดี มีพลังพอสมควร |
+| 5 | ดีมาก สดชื่น มีแรงจูงใจ |
+\par
+\paragraph{`workload\_level`}
+\par
+| Score | Meaning |
+|---|---|
+| 1 | งานหรือเรียนเบามาก |
+| 2 | งานไม่หนัก จัดการได้สบาย |
+| 3 | งานปกติ มี deadline บ้าง |
+| 4 | งานหนัก มี deadline หรือ meeting เยอะ |
+| 5 | งานล้นมาก แทบไม่มีเวลาพัก |
+\par
+\subsection*{4. Voice Check-in Fields}
+\par
+ข้อมูลจาก voice check-in ใช้ลด friction ในการกรอกข้อมูล โดยให้ user พูดเล่าวันนี้ แล้ว AI แปลงเป็น structured fields\par
+\par
+| Field | Type | คืออะไร | ใช้ทำอะไร |
+|---|---|---|---|
+| `voice\_transcript` | string | ข้อความที่แปลงมาจากเสียงของ user | ใช้เป็น raw text ก่อน extract field |
+| `extracted\_fields` | object | fields ที่ AI ดึงออกมาจาก transcript | ใช้เติม daily check-in fields โดยให้ user confirm/edit ก่อน save |
+\par
+ตัวอย่าง user พูด:\par
+\par
+> วันนี้งานหนักมาก เครียด 4 กินกาแฟสองแก้ว แก้วนึงตอนบ่ายสาม กินข้าวเค็ม แล้วไม่ได้เดินหลังอาหาร\par
+\par
+ตัวอย่าง `voice\_transcript`:\par
+\par
+
+วันนี้งานหนักมาก เครียด 4 กินกาแฟสองแก้ว แก้วนึงตอนบ่ายสาม กินข้าวเค็ม แล้วไม่ได้เดินหลังอาหาร\par
+
+\par
+ตัวอย่าง `extracted\_fields`:\par
+\par
+
+\{\par
+  "stress\_level": 4,\par
+  "mood\_level": null,\par
+  "workload\_level": 5,\par
+  "caffeine\_cups": 2,\par
+  "caffeine\_after\_2pm": true,\par
+  "salt\_level": "high",\par
+  "sugary\_drink\_count": null,\par
+  "screen\_before\_bed\_minutes": null,\par
+  "walk\_after\_meal": false,\par
+  "late\_heavy\_meal": null,\par
+  "note": "งานหนัก เครียด กินกาแฟตอนบ่าย กินเค็ม ไม่ได้เดินหลังอาหาร"\par
+\}\par
+
+\par
+หลักการสำคัญ:\par
+\par
+\noindent $\bullet$ AI ควร extract เฉพาะสิ่งที่ user พูดหรือสื่อชัดเจน\par
+\noindent $\bullet$ ถ้า user ไม่ได้พูดถึง field ไหน ให้เป็น `null`\par
+\noindent $\bullet$ ต้องมีหน้า confirm/edit ก่อนบันทึก\par
+\noindent $\bullet$ Voice ใช้เพื่อเติม field ไม่ใช่เพื่อวินิจฉัยสุขภาพ\par
+\par
+\subsection*{5. Micro-action / Outcome Fields}
+\par
+ข้อมูลกลุ่มนี้ใช้ดูว่า micro-action ที่ LifeTwin แนะนำเหมาะกับ user ไหม ทำได้จริงไหม และส่งผลดีหรือไม่\par
+\par
+| Field | Type | คืออะไร | ใช้ทำอะไร |
+|---|---|---|---|
+| `micro\_action\_response` | string | user ตอบต่อ action ที่ระบบแนะนำว่าอย่างไร | ใช้ดูว่า action นั้นทำได้จริงหรือเหมาะกับชีวิต user ไหม |
+| `action\_completed` | boolean | user ทำ action นั้นสำเร็จหรือไม่ | ใช้เชื่อม action กับ outcome วันถัดไป |
+| `action\_feedback` | string | feedback ของ user ต่อ action หลังลองทำ | ใช้เรียนรู้ว่า action ช่วยจริง ยากเกินไป หรือไม่เกี่ยวข้อง |
+| `user\_felt\_better` | string | user รู้สึกดีขึ้นหลัง action หรือไม่ | ใช้เทียบ subjective outcome กับ wearable outcome |
+\par
+ตัวอย่าง `micro\_action\_response`:\par
+\par
+
+micro\_action\_response:\par
+  | "i\_can\_do\_this"\par
+  | "too\_hard"\par
+  | "not\_relevant"\par
+  | "skip"\par
+
+\par
+ตัวอย่าง `action\_feedback`:\par
+\par
+
+action\_feedback:\par
+  | "helpful"\par
+  | "not\_helpful"\par
+  | "too\_hard"\par
+  | "not\_relevant"\par
+
+\par
+ตัวอย่าง `user\_felt\_better`:\par
+\par
+
+user\_felt\_better:\par
+  | "yes"\par
+  | "no"\par
+  | "unsure"\par
+
+\par
+ตัวอย่าง outcome:\par
+\par
+
+\{\par
+  "micro\_action\_response": "i\_can\_do\_this",\par
+  "action\_completed": true,\par
+  "action\_feedback": "helpful",\par
+  "user\_felt\_better": "yes"\par
+\}\par
+
+\par
+การใช้งานใน LifeTwin:\par
+\par
+
+Yesterday's action:\par
+No caffeine after 2pm\par
+\par
+Next-day result:\par
+Sleep start time: 01:40 -> 00:55\par
+Sleep duration: 5.8h -> 6.4h\par
+HRV: 42 -> 47 ms\par
+RHR: 68 -> 65 bpm\par
+Mood: 2/5 -> 3/5\par
+\par
+LifeTwin learned:\par
+This action may help this user's sleep recovery.\par
+
+\par
+\subsection*{6. Complete MVP Field List}
+\par
+
+\{\par
+  birth\_date,\par
+  gender,\par
+  height,\par
+  weight,\par
+  target\_group,\par
+  main\_concern,\par
+  has\_wearable,\par
+\par
+  sleep\_duration,\par
+  sleep\_start\_time,\par
+  resting\_hr,\par
+  hrv,\par
+  steps,\par
+  active\_minutes,\par
+\par
+  stress\_level,\par
+  mood\_level,\par
+  workload\_level,\par
+  caffeine\_cups,\par
+  caffeine\_after\_2pm,\par
+  salt\_level,\par
+  sugary\_drink\_count,\par
+  screen\_before\_bed\_minutes,\par
+  walk\_after\_meal,\par
+  late\_heavy\_meal,\par
+  note,\par
+\par
+  voice\_transcript,\par
+  extracted\_fields,\par
+\par
+  micro\_action\_response,\par
+  action\_completed,\par
+  action\_feedback,\par
+  user\_felt\_better\par
+\}\par
+
+\par
+\subsection*{7. How These Inputs Support the LifeTwin Loop}
+\par
+| Loop Step | Fields Used | Purpose |
+|---|---|---|
+| Build profile | `birth\_date`, `gender`, `height`, `weight`, `target\_group`, `main\_concern` | เข้าใจ context พื้นฐานของ user |
+| Build baseline | `sleep\_duration`, `sleep\_start\_time`, `resting\_hr`, `hrv`, `steps`, `active\_minutes` | สร้างค่าปกติส่วนตัว |
+| Detect drift | wearable fields + rolling average | ดูว่าร่างกายเริ่มเบี่ยงจาก baseline หรือไม่ |
+| Add context | daily check-in fields | เข้าใจ trigger ที่อาจทำให้เกิด drift |
+| Voice input | `voice\_transcript`, `extracted\_fields` | ลดภาระการกรอกฟอร์ม |
+| Recommend action | drift + trigger + `main\_concern` | เลือก micro-action ที่เหมาะกับ user |
+| Track outcome | `action\_completed`, `action\_feedback`, `user\_felt\_better` | ดูว่า action ได้ผลจริงไหม |
+| Learn | action history + next-day wearable trend | เรียนรู้ว่า action ไหนช่วย user คนนั้น |
+\par
+\subsection*{8. One-line Summary}
+\par
+LifeTwin ใช้ข้อมูล profile, wearable signals, daily context, voice check-in และ outcome feedback เพื่อสร้าง personal baseline, ตรวจจับ lifestyle drift, หา trigger, แนะนำ micro-action และเรียนรู้ว่าอะไรช่วย user คนนั้นจริง โดยไม่ทำหน้าที่เป็น medical diagnosis\par
+\par
+\end{document}
