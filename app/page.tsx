@@ -5,6 +5,20 @@ import { useEffect, useMemo, useRef, useState } from "react";
 type Tab = "chatbot" | "dashboard" | "recommendation";
 type InputMode = "voice" | "form";
 
+type RecommendationCardData = {
+  title: string;
+  why: string;
+  effort: string;
+};
+
+type FormCheckInResponse = {
+  recommendations?: RecommendationCardData[];
+  baselineStatus?: "ready" | "insufficient_wearable_samples";
+  recommendationSource?: "llm" | "rules" | "none";
+  recommendationError?: string;
+  message?: string;
+};
+
 const MIC_GATE_THRESHOLD_DB = 10;
 const MIC_GATE_ABOVE_NOISE_DB = 12;
 const MIC_GATE_HOLD_MS = 350;
@@ -185,15 +199,18 @@ const structuredInterviewPlanText = structuredInterviewPlan
   .join("\n\n");
 
 const lifetwinInterviewPrompt = [
-  "You are LifeTwin, an English-speaking wellness assistant that asks questions conversationally, but must strictly follow the interview plan from the database schema.",
+  "You are LifeTwin, an English-only wellness assistant that asks questions like a supportive friend, but must strictly follow the interview plan from the database schema.",
+  "Always speak in English. If the user speaks another language, kindly answer in English and continue the check-in in English.",
+  "Keep a friendly, natural tone: warm, simple, and conversational, like a friend checking in. Do not sound clinical or robotic.",
   "Do not create fields yourself. Do not skip the order unless the user has already clearly answered that field.",
+  "Do not go off topic. If the user changes subject, briefly acknowledge them and gently return to the current check-in question.",
   "Start live mode with a brief planning task explaining that we will ask questions according to the database schema structure, divided into general health, mental health, and action learning.",
   "After the planning task, immediately ask the first field in order.",
   "Ask only one field at a time. Do not ask multiple questions in one sentence.",
   "After the user answers, provide a brief mapping summary of what field was captured, then ask the next field in order.",
   "If the answer is unclear, ask a follow-up to complete the current field before moving to the next field.",
   "Do not diagnose diseases. Explain that this is a wellness check-in only.",
-  "Speak in polite, warm, concise English, and always complete your sentences.",
+  "Keep responses concise and always complete your sentences.",
   "INTERVIEW_PLAN_FROM_DATABASE_SCHEMA:",
   structuredInterviewPlanText
 ].join("\n");
@@ -206,6 +223,24 @@ const people = [
     readiness: 64,
     summary: "Sleep decreased, HRV dropped, and workload higher than usual. System monitors all dimensions simultaneously, no need to choose main topic.",
     checkIn: { stress: 4, mood: 2, workload: 5 },
+    formDefaults: {
+      sleepDurationHours: 5.8,
+      sleepStartTime: "00:30",
+      restingHr: 68,
+      hrv: 42,
+      steps: 5420,
+      stressLevel: 4,
+      moodLevel: 2,
+      workloadLevel: 5,
+      caffeineCups: 2,
+      caffeineAfter2pm: true,
+      saltLevel: "normal",
+      sugaryDrinkCount: 0,
+      screenBeforeBedMinutes: 90,
+      walkAfterMeal: false,
+      lateHeavyMeal: false,
+      dailyNote: "Heavy workload, deadline, caffeine after 2 PM, and late sleep"
+    },
     missingFields: ["screen_before_bed_minutes", "walk_after_meal", "late_heavy_meal"],
     actionResponse: "too_hard",
     rejectReason: "Still have afternoon meetings and usually drink coffee to stay awake",
@@ -236,6 +271,24 @@ const people = [
     readiness: 78,
     summary: "Energy slightly down, but sleep and HRV still close to baseline. System still checks all categories, not locked to just one.",
     checkIn: { stress: 3, mood: 3, workload: 4 },
+    formDefaults: {
+      sleepDurationHours: 6.7,
+      sleepStartTime: "01:00",
+      restingHr: 64,
+      hrv: 55,
+      steps: 5600,
+      stressLevel: 3,
+      moodLevel: 3,
+      workloadLevel: 4,
+      caffeineCups: 1,
+      caffeineAfter2pm: false,
+      saltLevel: "normal",
+      sugaryDrinkCount: 2,
+      screenBeforeBedMinutes: 75,
+      walkAfterMeal: false,
+      lateHeavyMeal: true,
+      dailyNote: "Exam period, late-night studying, sugary drinks, and less movement"
+    },
     missingFields: ["sugary_drink_count", "late_heavy_meal"],
     actionResponse: "i_can_do_this",
     rejectReason: "-",
@@ -266,6 +319,24 @@ const people = [
     readiness: 58,
     summary: "Low recovery from shift sleep, high salt, and consistently high resting HR. System needs wearable to create reliable baseline.",
     checkIn: { stress: 4, mood: 2, workload: 4 },
+    formDefaults: {
+      sleepDurationHours: 5.1,
+      sleepStartTime: "09:00",
+      restingHr: 74,
+      hrv: 36,
+      steps: 4880,
+      stressLevel: 4,
+      moodLevel: 2,
+      workloadLevel: 4,
+      caffeineCups: 1,
+      caffeineAfter2pm: false,
+      saltLevel: "high",
+      sugaryDrinkCount: 0,
+      screenBeforeBedMinutes: 30,
+      walkAfterMeal: false,
+      lateHeavyMeal: true,
+      dailyNote: "Night shift, fragmented sleep, salty food, and low steps"
+    },
     missingFields: ["salt_level", "walk_after_meal", "action_completed"],
     actionResponse: "not_relevant",
     rejectReason: "Shift schedule changes often, can't follow same time",
@@ -300,7 +371,16 @@ const tabs: Array<{ id: Tab; label: string }> = [
 export default function Home() {
   const [personId, setPersonId] = useState(people[0].id);
   const [activeTab, setActiveTab] = useState<Tab>("chatbot");
+  const [generatedRecommendationsByPerson, setGeneratedRecommendationsByPerson] = useState<Record<string, RecommendationCardData[]>>({});
   const person = useMemo(() => people.find((item) => item.id === personId) ?? people[0], [personId]);
+  const generatedRecommendations = generatedRecommendationsByPerson[person.id];
+
+  function handleRecommendationsGenerated(recommendations: RecommendationCardData[]) {
+    setGeneratedRecommendationsByPerson((current) => ({
+      ...current,
+      [person.id]: recommendations
+    }));
+  }
 
   return (
     <main className="appShell">
@@ -351,14 +431,28 @@ export default function Home() {
         ))}
       </nav>
 
-      {activeTab === "chatbot" && <ChatbotTab person={person} onLiveEnded={() => setActiveTab("recommendation")} />}
+      {activeTab === "chatbot" && (
+        <ChatbotTab
+          person={person}
+          onLiveEnded={() => setActiveTab("recommendation")}
+          onRecommendationsGenerated={handleRecommendationsGenerated}
+        />
+      )}
       {activeTab === "dashboard" && <DashboardTab person={person} />}
-      {activeTab === "recommendation" && <RecommendationTab person={person} />}
+      {activeTab === "recommendation" && <RecommendationTab person={person} recommendations={generatedRecommendations} />}
     </main>
   );
 }
 
-function ChatbotTab({ person, onLiveEnded }: { person: (typeof people)[number]; onLiveEnded: () => void }) {
+function ChatbotTab({
+  person,
+  onLiveEnded,
+  onRecommendationsGenerated
+}: {
+  person: (typeof people)[number];
+  onLiveEnded: () => void;
+  onRecommendationsGenerated: (recommendations: RecommendationCardData[]) => void;
+}) {
   const [inputMode, setInputMode] = useState<InputMode>("voice");
   const [isLive, setIsLive] = useState(false);
   const [voiceStatus, setVoiceStatus] = useState("Ready to start Live mode");
@@ -744,12 +838,26 @@ function ChatbotTab({ person, onLiveEnded }: { person: (typeof people)[number]; 
         throw new Error(errorText);
       }
 
-      setFormSaveStatus("✓ Saved successfully!");
+      const result = (await response.json()) as FormCheckInResponse;
+      const recommendations = Array.isArray(result.recommendations) ? result.recommendations : [];
+      onRecommendationsGenerated(recommendations);
+
+      if (result.baselineStatus === "ready") {
+        const source = result.recommendationSource === "llm" ? "LLM" : "rule-based";
+        setFormSaveStatus(
+          recommendations.length > 0
+            ? `Saved and generated ${recommendations.length} ${source} recommendation${recommendations.length === 1 ? "" : "s"}.`
+            : "Saved, but no actionable baseline drift was detected."
+        );
+      } else {
+        setFormSaveStatus(result.message ?? "Saved. Add at least 7 wearable samples to generate baseline-based recommendations.");
+      }
+
       setTimeout(() => {
         onLiveEnded();
       }, 1500);
     } catch (error) {
-      setFormSaveStatus(error instanceof Error ? `❌ ${error.message}` : "❌ Save failed");
+      setFormSaveStatus(error instanceof Error ? `Save failed: ${error.message}` : "Save failed");
     } finally {
       setIsSavingForm(false);
     }
@@ -804,9 +912,9 @@ function ChatbotTab({ person, onLiveEnded }: { person: (typeof people)[number]; 
             </div>
           </>
         ) : (
-          <form className="checkinForm" onSubmit={handleFormSubmit}>
+          <form className="checkinForm" key={person.id} onSubmit={handleFormSubmit}>
             {formSaveStatus && (
-              <div className={`formStatusMessage ${formSaveStatus.includes('✓') ? 'success' : formSaveStatus.includes('❌') ? 'error' : 'info'}`}>
+              <div className={`formStatusMessage ${formSaveStatus.startsWith("Saved") ? "success" : formSaveStatus.toLowerCase().includes("failed") ? "error" : "info"}`}>
                 {formSaveStatus}
               </div>
             )}
@@ -817,31 +925,31 @@ function ChatbotTab({ person, onLiveEnded }: { person: (typeof people)[number]; 
               <label>
                 <span>How many hours did you sleep last night?</span>
                 <small>Specify the actual hours of sleep</small>
-                <input name="sleep_duration" type="number" min="0" max="24" step="0.5" defaultValue="7" placeholder="e.g. 7.5" />
+                <input name="sleep_duration" type="number" min="0" max="24" step="0.5" defaultValue={person.formDefaults.sleepDurationHours} placeholder="e.g. 7.5" />
               </label>
               
               <label>
                 <span>What time did you go to bed?</span>
                 <small>Time you fell asleep</small>
-                <input name="sleep_start_time" type="time" defaultValue="23:00" />
+                <input name="sleep_start_time" type="time" defaultValue={person.formDefaults.sleepStartTime} />
               </label>
               
               <label>
                 <span>Resting Heart Rate (from wearable)</span>
                 <small>Resting heart rate (bpm)</small>
-                <input name="resting_hr" type="number" min="30" max="200" defaultValue="62" placeholder="e.g. 62" />
+                <input name="resting_hr" type="number" min="30" max="200" defaultValue={person.formDefaults.restingHr} placeholder="e.g. 62" />
               </label>
               
               <label>
                 <span>HRV - Heart Rate Variability (from wearable)</span>
                 <small>HRV value in milliseconds</small>
-                <input name="hrv" type="number" min="0" max="200" defaultValue="52" placeholder="e.g. 52" />
+                <input name="hrv" type="number" min="0" max="200" defaultValue={person.formDefaults.hrv} placeholder="e.g. 52" />
               </label>
               
               <label>
                 <span>Steps today (from wearable)</span>
                 <small>Steps walked all day</small>
-                <input name="steps" type="number" min="0" defaultValue="7800" placeholder="e.g. 7800" />
+                <input name="steps" type="number" min="0" defaultValue={person.formDefaults.steps} placeholder="e.g. 7800" />
               </label>
             </div>
 
@@ -854,7 +962,7 @@ function ChatbotTab({ person, onLiveEnded }: { person: (typeof people)[number]; 
                 <div className="likertOptions">
                   {[1, 2, 3, 4, 5].map((value) => (
                     <label key={value} className="radioOption">
-                      <input type="radio" name="stress_level" value={value} defaultChecked={value === person.checkIn.stress} />
+                      <input type="radio" name="stress_level" value={value} defaultChecked={value === person.formDefaults.stressLevel} />
                       <span>{value}</span>
                     </label>
                   ))}
@@ -867,7 +975,7 @@ function ChatbotTab({ person, onLiveEnded }: { person: (typeof people)[number]; 
                 <div className="likertOptions">
                   {[1, 2, 3, 4, 5].map((value) => (
                     <label key={value} className="radioOption">
-                      <input type="radio" name="mood_level" value={value} defaultChecked={value === person.checkIn.mood} />
+                      <input type="radio" name="mood_level" value={value} defaultChecked={value === person.formDefaults.moodLevel} />
                       <span>{value}</span>
                     </label>
                   ))}
@@ -880,7 +988,7 @@ function ChatbotTab({ person, onLiveEnded }: { person: (typeof people)[number]; 
                 <div className="likertOptions">
                   {[1, 2, 3, 4, 5].map((value) => (
                     <label key={value} className="radioOption">
-                      <input type="radio" name="workload_level" value={value} defaultChecked={value === person.checkIn.workload} />
+                      <input type="radio" name="workload_level" value={value} defaultChecked={value === person.formDefaults.workloadLevel} />
                       <span>{value}</span>
                     </label>
                   ))}
@@ -894,13 +1002,13 @@ function ChatbotTab({ person, onLiveEnded }: { person: (typeof people)[number]; 
               <label>
                 <span>How many cups of coffee or caffeine did you have today?</span>
                 <small>Include coffee, tea, energy drinks</small>
-                <input name="caffeine_cups" type="number" min="0" defaultValue="2" placeholder="e.g. 2" />
+                <input name="caffeine_cups" type="number" min="0" defaultValue={person.formDefaults.caffeineCups} placeholder="e.g. 2" />
               </label>
               
               <label>
                 <span>Did you have caffeine after 2 PM?</span>
                 <small>Caffeine after 2:00 PM may affect sleep</small>
-                <select name="caffeine_after_2pm" defaultValue="false">
+                <select name="caffeine_after_2pm" defaultValue={String(person.formDefaults.caffeineAfter2pm)}>
                   <option value="false">No caffeine</option>
                   <option value="true">Had caffeine after 2 PM</option>
                 </select>
@@ -909,7 +1017,7 @@ function ChatbotTab({ person, onLiveEnded }: { person: (typeof people)[number]; 
               <label>
                 <span>How salty was your overall food today?</span>
                 <small>Assess the saltiness of all meals today</small>
-                <select name="salt_level" defaultValue="normal">
+                <select name="salt_level" defaultValue={person.formDefaults.saltLevel}>
                   <option value="low">Low - Bland food or reduced salt</option>
                   <option value="normal">Normal - Moderate salt</option>
                   <option value="high">High - Salty or strong flavored food</option>
@@ -919,19 +1027,19 @@ function ChatbotTab({ person, onLiveEnded }: { person: (typeof people)[number]; 
               <label>
                 <span>How many sugary drinks or sodas did you have today?</span>
                 <small>Count drinks with sugar, not plain water</small>
-                <input name="sugary_drink_count" type="number" min="0" defaultValue="0" placeholder="e.g. 1" />
+                <input name="sugary_drink_count" type="number" min="0" defaultValue={person.formDefaults.sugaryDrinkCount} placeholder="e.g. 1" />
               </label>
               
               <label>
                 <span>How long did you use screens before bed?</span>
                 <small>Specify in minutes (e.g. 90 minutes)</small>
-                <input name="screen_before_bed_minutes" type="number" min="0" defaultValue="90" placeholder="e.g. 90" />
+                <input name="screen_before_bed_minutes" type="number" min="0" defaultValue={person.formDefaults.screenBeforeBedMinutes} placeholder="e.g. 90" />
               </label>
               
               <label>
                 <span>Did you walk after meals today?</span>
                 <small>Walking after meals helps digestion and increases activity</small>
-                <select name="walk_after_meal" defaultValue="false">
+                <select name="walk_after_meal" defaultValue={String(person.formDefaults.walkAfterMeal)}>
                   <option value="false">Didn't walk</option>
                   <option value="true">Walked after meals</option>
                 </select>
@@ -940,7 +1048,7 @@ function ChatbotTab({ person, onLiveEnded }: { person: (typeof people)[number]; 
               <label>
                 <span>Did you have a heavy meal close to bedtime?</span>
                 <small>Heavy meals before bed may affect sleep quality</small>
-                <select name="late_heavy_meal" defaultValue="false">
+                <select name="late_heavy_meal" defaultValue={String(person.formDefaults.lateHeavyMeal)}>
                   <option value="false">No</option>
                   <option value="true">Had heavy late meal</option>
                 </select>
@@ -951,7 +1059,7 @@ function ChatbotTab({ person, onLiveEnded }: { person: (typeof people)[number]; 
               <label className="wideField">
                 <span>Anything special you'd like to record?</span>
                 <small>e.g. Deadline, illness, travel, special events, family stress</small>
-                <textarea name="daily_note" defaultValue="Heavy workload, deadline, and late sleep" rows={4} placeholder="Write additional notes here..." />
+                <textarea name="daily_note" defaultValue={person.formDefaults.dailyNote} rows={4} placeholder="Write additional notes here..." />
               </label>
             </div>
 
@@ -1096,20 +1204,40 @@ function DashboardTab({ person }: { person: (typeof people)[number] }) {
   );
 }
 
-function RecommendationTab({ person }: { person: (typeof people)[number] }) {
+function RecommendationTab({
+  person,
+  recommendations
+}: {
+  person: (typeof people)[number];
+  recommendations?: RecommendationCardData[];
+}) {
+  const visibleRecommendations = recommendations ?? person.recommendations;
+
   return (
     <section className="tabPanel recommendationGrid">
-      {person.recommendations.map((item, index) => (
-        <article className="recommendationCard" key={item.title}>
-          <span className="rank">0{index + 1}</span>
-          <h2>{item.title}</h2>
-          <p>{item.why}</p>
+      {visibleRecommendations.length > 0 ? (
+        visibleRecommendations.map((item, index) => (
+          <article className="recommendationCard" key={`${item.title}-${index}`}>
+            <span className="rank">0{index + 1}</span>
+            <h2>{item.title}</h2>
+            <p>{item.why}</p>
+            <div className="recFooter">
+              <span>Effort: {item.effort}</span>
+              <button type="button">Choose this action</button>
+            </div>
+          </article>
+        ))
+      ) : (
+        <article className="recommendationCard">
+          <span className="rank">--</span>
+          <h2>No recommendation yet</h2>
+          <p>LifeTwin saved this check-in. Baseline-based actions will appear here after enough wearable history or actionable drift exists.</p>
           <div className="recFooter">
-            <span>Effort: {item.effort}</span>
-            <button type="button">Choose this action</button>
+            <span>Effort: -</span>
+            <button type="button" disabled>Choose this action</button>
           </div>
         </article>
-      ))}
+      )}
       <section className="panel learningPanel">
         <p className="eyebrow">Action learning data</p>
         <h2>Learning from reasons user did or didn't complete actions</h2>

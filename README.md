@@ -18,6 +18,14 @@ npm run dev
 
 Open `http://localhost:3000`.
 
+Seed demo wearable baselines for Arin, Mali, and Kiet:
+
+```bash
+npm run seed:demo
+```
+
+The seed is repeatable. It only replaces prior `demo-seed` wearable samples and keeps real form submissions.
+
 ## MongoDB Backend
 
 Set local MongoDB connection:

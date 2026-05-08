@@ -4,6 +4,7 @@ import { Recommendation } from "@/models/Recommendation";
 interface CheckInData {
   generalHealth: {
     sleepDurationHours?: number;
+    sleepStartTime?: string;
     restingHr?: number;
     hrv?: number;
     steps?: number;
@@ -29,7 +30,7 @@ interface Baseline {
   steps: number;
 }
 
-interface DriftAnalysis {
+export interface DriftAnalysis {
   signal: string;
   current: number;
   baseline: number;
@@ -38,7 +39,7 @@ interface DriftAnalysis {
   severity: "ok" | "warn" | "danger";
 }
 
-interface RecommendationItem {
+export interface RecommendationItem {
   actionTitle: string;
   actionDescription: string;
   reason: string;
@@ -46,6 +47,20 @@ interface RecommendationItem {
   priority: number;
   driftSignals: string[];
   triggers: string[];
+}
+
+export interface RecommendationCardItem {
+  title: string;
+  why: string;
+  effort: "Easy" | "Medium" | "Hard";
+}
+
+type RecommendationGenerationSource = "llm" | "rules" | "none";
+
+export interface RecommendationGenerationResult {
+  cards: RecommendationCardItem[];
+  source: RecommendationGenerationSource;
+  error?: string;
 }
 
 /**
@@ -323,6 +338,198 @@ export function generateRecommendations(
 
   // Sort by priority (highest first)
   return recommendations.sort((a, b) => b.priority - a.priority).slice(0, 3);
+}
+
+export function identifyLifestyleTriggers(checkIn: CheckInData): string[] {
+  const triggers: string[] = [];
+
+  if (checkIn.generalHealth.caffeineAfter2pm) triggers.push("caffeine_after_2pm");
+  if ((checkIn.generalHealth.screenBeforeBedMinutes || 0) > 60) triggers.push("screen_before_bed");
+  if (checkIn.generalHealth.lateHeavyMeal) triggers.push("late_heavy_meal");
+  if (!checkIn.generalHealth.walkAfterMeal) triggers.push("no_walk_after_meal");
+  if (checkIn.generalHealth.saltLevel === "high") triggers.push("high_salt");
+  if ((checkIn.generalHealth.sugaryDrinkCount || 0) > 1) triggers.push("sugary_drinks");
+  if ((checkIn.mentalHealth.stressLevel || 0) >= 4) triggers.push("high_stress");
+  if ((checkIn.mentalHealth.workloadLevel || 0) >= 4) triggers.push("high_workload");
+
+  return triggers;
+}
+
+export function toRecommendationCards(recommendations: RecommendationItem[]): RecommendationCardItem[] {
+  return recommendations.map((recommendation) => ({
+    title: recommendation.actionTitle,
+    why: recommendation.reason || recommendation.actionDescription,
+    effort: toDisplayEffort(recommendation.effort)
+  }));
+}
+
+export function recommendationCardsToItems(
+  cards: RecommendationCardItem[],
+  drifts: DriftAnalysis[],
+  triggers: string[]
+): RecommendationItem[] {
+  const driftSignals = drifts.filter((drift) => drift.severity !== "ok").map((drift) => drift.signal);
+
+  return cards.map((card, index) => ({
+    actionTitle: card.title,
+    actionDescription: card.why,
+    reason: card.why,
+    effort: toStoredEffort(card.effort),
+    priority: Math.max(10 - index, 1),
+    driftSignals,
+    triggers
+  }));
+}
+
+export async function generateLlmRecommendationCards(
+  checkIn: CheckInData,
+  drifts: DriftAnalysis[],
+  fallbackRecommendations: RecommendationItem[]
+): Promise<RecommendationGenerationResult> {
+  const fallbackCards = toRecommendationCards(fallbackRecommendations);
+  const apiKey = process.env.OPENAI_API_KEY;
+  const actionableDrifts = drifts.filter((drift) => drift.severity !== "ok");
+
+  if (actionableDrifts.length === 0) {
+    return { cards: fallbackCards, source: fallbackCards.length ? "rules" : "none" };
+  }
+
+  if (!apiKey) {
+    return { cards: fallbackCards, source: fallbackCards.length ? "rules" : "none", error: "Missing OPENAI_API_KEY" };
+  }
+
+  try {
+    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        model: process.env.OPENAI_RECOMMENDATION_MODEL || "gpt-4o-mini",
+        temperature: 0.35,
+        response_format: { type: "json_object" },
+        messages: [
+          {
+            role: "system",
+            content: [
+              "You generate LifeTwin wellness recommendation cards.",
+              "Use the provided algorithmic baseline drift analysis as the source of truth.",
+              "Do not diagnose, treat disease, mention medication changes, or make medical claims.",
+              "Return JSON only. No markdown, no extra text.",
+              "The JSON must match exactly this shape:",
+              '{"recommendations":[{"title":"short action title","why":"one concise reason tied to drift and trigger","effort":"Easy"}]}',
+              'Return 1 to 3 recommendations. effort must be exactly one of "Easy", "Medium", or "Hard".',
+              "Each title must be action-oriented and fit in a dashboard card.",
+              "Each why must explain why this action fits this user today."
+            ].join("\n")
+          },
+          {
+            role: "user",
+            content: JSON.stringify({
+              driftAnalysis: drifts,
+              actionableDrifts,
+              lifestyleTriggers: identifyLifestyleTriggers(checkIn),
+              checkIn,
+              ruleBasedFallbackIdeas: fallbackCards,
+              outputContract: {
+                recommendations: [
+                  {
+                    title: "string, max 56 characters",
+                    why: "string, max 180 characters",
+                    effort: "Easy | Medium | Hard"
+                  }
+                ]
+              }
+            })
+          }
+        ]
+      })
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      return {
+        cards: fallbackCards,
+        source: fallbackCards.length ? "rules" : "none",
+        error: `OpenAI request failed: ${errorText}`
+      };
+    }
+
+    const data = (await response.json()) as {
+      choices?: Array<{ message?: { content?: string } }>;
+    };
+    const content = data.choices?.[0]?.message?.content;
+    if (!content) {
+      return {
+        cards: fallbackCards,
+        source: fallbackCards.length ? "rules" : "none",
+        error: "OpenAI response did not include content"
+      };
+    }
+
+    const cards = normalizeRecommendationCards(JSON.parse(content));
+    if (cards.length === 0) {
+      return {
+        cards: fallbackCards,
+        source: fallbackCards.length ? "rules" : "none",
+        error: "OpenAI response did not include valid recommendations"
+      };
+    }
+
+    return { cards, source: "llm" };
+  } catch (error) {
+    return {
+      cards: fallbackCards,
+      source: fallbackCards.length ? "rules" : "none",
+      error: error instanceof Error ? error.message : "Unknown OpenAI recommendation error"
+    };
+  }
+}
+
+function normalizeRecommendationCards(value: unknown): RecommendationCardItem[] {
+  const data = value as { recommendations?: unknown };
+  if (!Array.isArray(data.recommendations)) return [];
+
+  return data.recommendations
+    .map((item) => {
+      const recommendation = item as Partial<Record<keyof RecommendationCardItem, unknown>>;
+      const title = typeof recommendation.title === "string" ? recommendation.title.trim() : "";
+      const why = typeof recommendation.why === "string" ? recommendation.why.trim() : "";
+      const effort = normalizeDisplayEffort(recommendation.effort);
+
+      if (!title || !why || !effort) return null;
+
+      return {
+        title: title.slice(0, 80),
+        why: why.slice(0, 220),
+        effort
+      };
+    })
+    .filter((item): item is RecommendationCardItem => item !== null)
+    .slice(0, 3);
+}
+
+function normalizeDisplayEffort(value: unknown): RecommendationCardItem["effort"] | null {
+  if (typeof value !== "string") return null;
+
+  const effort = value.trim().toLowerCase();
+  if (effort === "easy") return "Easy";
+  if (effort === "medium") return "Medium";
+  if (effort === "hard") return "Hard";
+  return null;
+}
+
+function toDisplayEffort(value: RecommendationItem["effort"]): RecommendationCardItem["effort"] {
+  if (value === "hard") return "Hard";
+  if (value === "medium") return "Medium";
+  return "Easy";
+}
+
+function toStoredEffort(value: RecommendationCardItem["effort"]): RecommendationItem["effort"] {
+  if (value === "Hard") return "hard";
+  if (value === "Medium") return "medium";
+  return "easy";
 }
 
 /**

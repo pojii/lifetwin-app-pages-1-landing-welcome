@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "seed:demo": "node seed-demo-wearable-samples.cjs"
   },
   "dependencies": {
     "mongoose": "^8.23.1",

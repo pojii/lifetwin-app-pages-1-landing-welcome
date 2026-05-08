@@ -4,6 +4,9 @@ const GeneralHealthSchema = new Schema(
   {
     sleepDurationHours: { type: Number, min: 0 },
     sleepStartTime: { type: String, match: /^([01]\d|2[0-3]):[0-5]\d$/ },
+    restingHr: { type: Number, min: 0 },
+    hrv: { type: Number, min: 0 },
+    steps: { type: Number, min: 0 },
     caffeineCups: { type: Number, min: 0 },
     caffeineAfter2pm: { type: Boolean },
     saltLevel: { type: String, enum: ["low", "normal", "high", "unknown"], default: "unknown" },
